@@ -1,0 +1,79 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  order_service:
+    build:
+      context: ./order_service
+    container_name: order_service
+    command: ./entrypoint.sh
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./order_service:/app
+    environment:
+      DJANGO_SETTINGS_MODULE: order_service.settings
+      SERVICE_PORT: 8000
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      RABBITMQ_EXCHANGE: orders
+      RABBITMQ_ROUTING_KEY: order.created
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  notification_service:
+    build:
+      context: ./notification_service
+    container_name: notification_service
+    command: ./entrypoint.sh
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./notification_service:/app
+    environment:
+      DJANGO_SETTINGS_MODULE: notification_service.settings
+      SERVICE_PORT: 8001
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      RABBITMQ_EXCHANGE: orders
+      RABBITMQ_ROUTING_KEY: order.created
+      RABBITMQ_QUEUE: notifications
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  notification_worker:
+    build:
+      context: ./notification_service
+    container_name: notification_worker
+    command: sh -c "python manage.py migrate --noinput && python manage.py consume_order_events"
+    volumes:
+      - ./notification_service:/app
+    environment:
+      DJANGO_SETTINGS_MODULE: notification_service.settings
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      RABBITMQ_EXCHANGE: orders
+      RABBITMQ_ROUTING_KEY: order.created
+      RABBITMQ_QUEUE: notifications
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      notification_service:
+        condition: service_started
