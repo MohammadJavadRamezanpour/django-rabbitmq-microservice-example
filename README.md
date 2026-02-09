@@ -1,6 +1,6 @@
 # Django Microservices with RabbitMQ (Example)
 
-A minimal microservices example using Django and RabbitMQ.
+A minimal microservices example using Django REST Framework and RabbitMQ.
 
 ## Services
 
